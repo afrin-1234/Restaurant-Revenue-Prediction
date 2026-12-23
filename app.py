@@ -1,4 +1,6 @@
 
+import io
+
 import streamlit as st
 import pandas as pd
 import numpy as np
@@ -42,6 +44,58 @@ def load_metrics():
 model = load_model()
 data = load_data()
 metrics = load_metrics()
+
+
+FEATURE_COLUMNS = [
+    "customers",
+    "average_order_value",
+    "marketing_spend",
+    "employees",
+    "operating_hours",
+    "online_orders",
+    "weekend"
+]
+
+
+@st.cache_data
+def read_uploaded_file(file_bytes, file_name):
+    """Read an uploaded CSV or Excel file into a DataFrame."""
+    if file_name.lower().endswith(".csv"):
+        return pd.read_csv(io.BytesIO(file_bytes))
+
+    if file_name.lower().endswith((".xlsx", ".xls")):
+        return pd.read_excel(io.BytesIO(file_bytes))
+
+    raise ValueError("Unsupported file type. Upload a .csv, .xlsx, or .xls file.")
+
+
+def prepare_prediction_features(df):
+    """Validate an uploaded DataFrame and return model-ready features."""
+    cleaned = df.copy()
+    cleaned.columns = cleaned.columns.astype(str).str.strip().str.lower()
+
+    missing = [col for col in FEATURE_COLUMNS if col not in cleaned.columns]
+    if missing:
+        return None, (
+            "Missing required column(s): " + ", ".join(missing) +
+            ". Required columns: " + ", ".join(FEATURE_COLUMNS)
+        )
+
+    features = cleaned[FEATURE_COLUMNS].copy()
+
+    if features["weekend"].dtype == object or isinstance(
+        features["weekend"].dtype, pd.CategoricalDtype
+    ):
+        features["weekend"] = (
+            features["weekend"]
+            .astype(str).str.strip().str.lower()
+            .map({"yes": 1, "no": 0, "true": 1, "false": 0, "1": 1, "0": 0})
+        )
+
+    for col in FEATURE_COLUMNS:
+        features[col] = pd.to_numeric(features[col], errors="coerce")
+
+    return features, None
 
 
 # --------------------------------
@@ -88,11 +142,25 @@ page = st.sidebar.radio(
     [
         "Home",
         "Revenue Prediction",
+        "Upload & Predict",
         "Analytics",
         "Model Performance",
         "About Project"
     ]
 )
+
+if st.session_state.get("uploaded_data") is not None:
+    data_source = st.sidebar.radio(
+        "Dashboard Data",
+        ["Sample Dataset", "Uploaded File"]
+    )
+    active_data = (
+        st.session_state["uploaded_data"]
+        if data_source == "Uploaded File"
+        else data
+    )
+else:
+    active_data = data
 
 
 # --------------------------------
@@ -116,10 +184,13 @@ if page == "Home":
     col1, col2, col3 = st.columns(3)
 
     with col1:
-        st.metric("Total Records", len(data))
+        st.metric("Total Records", len(active_data))
 
     with col2:
-        st.metric("Input Features", len(data.columns) - 1)
+        feature_count = len(active_data.columns) - (
+            1 if "revenue" in active_data.columns else 0
+        )
+        st.metric("Input Features", feature_count)
 
     with col3:
         st.metric(
@@ -130,7 +201,7 @@ if page == "Home":
     st.subheader("Dataset Preview")
 
     st.dataframe(
-        data.head(10),
+        active_data.head(10),
         width="stretch"
     )
 
@@ -240,6 +311,98 @@ elif page == "Revenue Prediction":
 
 
 # --------------------------------
+# 6b. Upload & Predict Page
+# --------------------------------
+
+elif page == "Upload & Predict":
+
+    st.title("📁 Upload CSV / Excel & Predict Revenue")
+
+    st.write(
+        "Upload a CSV or Excel file (.csv, .xlsx, .xls) containing "
+        "restaurant operational data to generate predictions for all rows."
+    )
+
+    st.caption("Required columns: " + ", ".join(FEATURE_COLUMNS))
+
+    uploaded_file = st.file_uploader(
+        "Choose a CSV or Excel file",
+        type=["csv", "xlsx", "xls"]
+    )
+
+    uploaded_data = None
+
+    if uploaded_file is not None:
+        try:
+            uploaded_data = read_uploaded_file(
+                uploaded_file.getvalue(),
+                uploaded_file.name
+            )
+        except ImportError:
+            st.error(
+                "Excel files require openpyxl (.xlsx) or xlrd (.xls). "
+                "Install them with: pip install openpyxl xlrd"
+            )
+        except Exception as exc:
+            st.error(f"Could not read the uploaded file: {exc}")
+
+    if uploaded_data is not None:
+
+        uploaded_data.columns = (
+            uploaded_data.columns.astype(str).str.strip().str.lower()
+        )
+        st.session_state["uploaded_data"] = uploaded_data
+
+        st.divider()
+        st.subheader("Uploaded Data Preview")
+
+        col1, col2 = st.columns(2)
+        col1.metric("Rows", len(uploaded_data))
+        col2.metric("Columns", len(uploaded_data.columns))
+
+        st.dataframe(
+            uploaded_data.head(10),
+            width="stretch"
+        )
+
+        features, error = prepare_prediction_features(uploaded_data)
+
+        if error:
+            st.error(error)
+        elif features.empty:
+            st.warning("The uploaded file contains no rows to predict.")
+        else:
+            st.divider()
+            st.subheader("Bulk Prediction")
+
+            with st.spinner("Generating predictions..."):
+                predictions = model.predict(features)
+
+            results = uploaded_data.copy()
+            results.columns = results.columns.astype(str).str.strip().str.lower()
+            results["predicted_revenue"] = predictions
+
+            m1, m2, m3 = st.columns(3)
+            m1.metric("Predicted Rows", len(results))
+            m2.metric("Average Predicted Revenue", f"{predictions.mean():,.2f}")
+            m3.metric("Total Predicted Revenue", f"{predictions.sum():,.2f}")
+
+            st.dataframe(
+                results,
+                width="stretch"
+            )
+
+            st.download_button(
+                label="Download Predictions as CSV",
+                data=results.to_csv(index=False).encode("utf-8"),
+                file_name="restaurant_revenue_predictions.csv",
+                mime="text/csv"
+            )
+
+            st.success("Bulk prediction completed successfully!")
+
+
+# --------------------------------
 # 7. Analytics Page
 # --------------------------------
 
@@ -247,52 +410,58 @@ elif page == "Analytics":
 
     st.title("📊 Restaurant Revenue Analytics")
 
-    col1, col2 = st.columns(2)
-
-    with col1:
-
-        st.subheader("Revenue Distribution")
-
-        fig, ax = plt.subplots(figsize=(7, 4))
-
-        sns.histplot(
-            data=data,
-            x="revenue",
-            kde=True,
-            ax=ax
+    if "revenue" not in active_data.columns:
+        st.info(
+            "The selected dataset has no 'revenue' column, so revenue "
+            "charts are unavailable. Showing feature correlations instead."
         )
+    else:
+        col1, col2 = st.columns(2)
 
-        ax.set_title("Revenue Distribution")
+        with col1:
 
-        st.pyplot(fig)
+            st.subheader("Revenue Distribution")
 
-        plt.close(fig)
+            fig, ax = plt.subplots(figsize=(7, 4))
 
-    with col2:
+            sns.histplot(
+                data=active_data,
+                x="revenue",
+                kde=True,
+                ax=ax
+            )
 
-        st.subheader("Customers vs Revenue")
+            ax.set_title("Revenue Distribution")
 
-        fig, ax = plt.subplots(figsize=(7, 4))
+            st.pyplot(fig)
 
-        sns.scatterplot(
-            data=data,
-            x="customers",
-            y="revenue",
-            ax=ax
-        )
+            plt.close(fig)
 
-        ax.set_title("Customers vs Revenue")
+        with col2:
 
-        st.pyplot(fig)
+            st.subheader("Customers vs Revenue")
 
-        plt.close(fig)
+            fig, ax = plt.subplots(figsize=(7, 4))
+
+            sns.scatterplot(
+                data=active_data,
+                x="customers",
+                y="revenue",
+                ax=ax
+            )
+
+            ax.set_title("Customers vs Revenue")
+
+            st.pyplot(fig)
+
+            plt.close(fig)
 
     st.subheader("Feature Correlation")
 
     fig, ax = plt.subplots(figsize=(10, 6))
 
     sns.heatmap(
-        data.corr(numeric_only=True),
+        active_data.corr(numeric_only=True),
         annot=True,
         cmap="Blues",
         ax=ax
@@ -339,6 +508,7 @@ elif page == "Model Performance":
         metrics["model_comparison"].items(),
         columns=["Model", "Cross Validation RMSE"]
     )
+    
 
     st.bar_chart(
         comparison.set_index("Model")
@@ -390,6 +560,8 @@ elif page == "About Project":
     - Matplotlib
     - Seaborn
     - Streamlit
+    - OpenPyXL
+    - Xlrd
     """)
 
 
