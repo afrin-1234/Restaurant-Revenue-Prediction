@@ -1,5 +1,6 @@
 
 import io
+import textwrap
 
 import streamlit as st
 import pandas as pd
@@ -107,24 +108,36 @@ st.markdown("""
 
 .stApp {
     background-color: #f5f7fb;
+    color: #1e293b;
 }
 
 .main-title {
     color: #17365D;
     font-size: 38px;
     font-weight: bold;
+    line-height: 1.25;
+    margin-bottom: 4px;
 }
 
 .subtitle {
     color: #64748b;
     font-size: 17px;
+    margin-top: 0;
+    margin-bottom: 12px;
 }
 
 div[data-testid="stMetric"] {
-    background-color: white;
+    background-color: #ffffff;
+    color: #1e293b;
     padding: 18px;
     border-radius: 12px;
     border: 1px solid #e2e8f0;
+}
+
+div[data-testid="stMetric"] label,
+div[data-testid="stMetric"] [data-testid="stMetricValue"],
+div[data-testid="stMetric"] [data-testid="stMetricDelta"] {
+    color: #1e293b;
 }
 
 </style>
@@ -207,13 +220,14 @@ if page == "Home":
 
     st.subheader("Project Overview")
 
-    st.write("""
-    This project predicts restaurant revenue using
-    Machine Learning regression algorithms.
+    st.markdown(textwrap.dedent("""
+        This project predicts restaurant revenue using
+        Machine Learning regression algorithms.
 
-    Users can enter restaurant operational information
-    and receive an estimated revenue prediction.
-    """)
+        Users can enter restaurant operational information
+        and receive an estimated revenue prediction, either
+        one at a time or in bulk by uploading a CSV or Excel file.
+    """))
 
 
 # --------------------------------
@@ -528,41 +542,41 @@ elif page == "About Project":
 
     st.title("About This Project")
 
-    st.write("""
-    Project Name: Restaurant Revenue Prediction
+    st.markdown(textwrap.dedent("""
+        **Project Name:** Restaurant Revenue Prediction
 
-    Project Type: Machine Learning Regression
+        **Project Type:** Machine Learning Regression
 
-    Programming Language: Python
+        **Programming Language:** Python
 
-    Framework: Streamlit
+        **Framework:** Streamlit
 
-    Dataset: Restaurant Revenue Dataset
+        **Dataset:** Restaurant Revenue Dataset
 
-    Machine Learning Algorithms:
+        ### Machine Learning Algorithms
 
-    1. Linear Regression
-    2. Ridge Regression
-    3. Random Forest Regression
-    4. Gradient Boosting Regression
+        1. Linear Regression
+        2. Ridge Regression
+        3. Random Forest Regression
+        4. Gradient Boosting Regression
 
-    Evaluation Metrics:
+        ### Evaluation Metrics
 
-    1. Mean Absolute Error
-    2. Root Mean Squared Error
-    3. R² Score
+        1. Mean Absolute Error
+        2. Root Mean Squared Error
+        3. R² Score
 
-    Libraries:
+        ### Libraries
 
-    - Pandas
-    - NumPy
-    - Scikit-learn
-    - Matplotlib
-    - Seaborn
-    - Streamlit
-    - OpenPyXL
-    - Xlrd
-    """)
+        - Pandas
+        - NumPy
+        - Scikit-learn
+        - Matplotlib
+        - Seaborn
+        - Streamlit
+        - OpenPyXL
+        - Xlrd
+    """))
 
 
 # --------------------------------
