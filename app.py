@@ -162,17 +162,8 @@ page = st.sidebar.radio(
     ]
 )
 
-if st.session_state.get("uploaded_data") is not None:
-    data_source = st.sidebar.radio(
-        "Dashboard Data",
-        ["Sample Dataset", "Uploaded File"]
-    )
-    active_data = (
-        st.session_state["uploaded_data"]
-        if data_source == "Uploaded File"
-        else data
-    )
-else:
+active_data = st.session_state.get("uploaded_data")
+if active_data is None:
     active_data = data
 
 
@@ -346,7 +337,10 @@ elif page == "Upload & Predict":
 
     uploaded_data = None
 
-    if uploaded_file is not None:
+    if uploaded_file is None:
+        st.session_state.pop("uploaded_data", None)
+        st.session_state.pop("uploaded_file_name", None)
+    else:
         try:
             uploaded_data = read_uploaded_file(
                 uploaded_file.getvalue(),
@@ -366,6 +360,7 @@ elif page == "Upload & Predict":
             uploaded_data.columns.astype(str).str.strip().str.lower()
         )
         st.session_state["uploaded_data"] = uploaded_data
+        st.session_state["uploaded_file_name"] = uploaded_file.name
 
         st.divider()
         st.subheader("Uploaded Data Preview")
@@ -422,24 +417,68 @@ elif page == "Upload & Predict":
 
 elif page == "Analytics":
 
-    st.title("📊 Restaurant Revenue Analytics")
+    uploaded_data = st.session_state.get("uploaded_data")
 
-    if "revenue" not in active_data.columns:
-        st.info(
-            "The selected dataset has no 'revenue' column, so revenue "
-            "charts are unavailable. Showing feature correlations instead."
+    if uploaded_data is not None:
+
+        st.title("📊 Restaurant Revenue Analytics")
+        st.caption(
+            "Dataset: " +
+            st.session_state.get("uploaded_file_name", "Uploaded file")
         )
-    else:
-        col1, col2 = st.columns(2)
 
-        with col1:
+        has_revenue = "revenue" in uploaded_data.columns
+        has_customers = "customers" in uploaded_data.columns
+
+        if has_revenue and has_customers:
+            col1, col2 = st.columns(2)
+
+            with col1:
+
+                st.subheader("Revenue Distribution")
+
+                fig, ax = plt.subplots(figsize=(7, 4))
+
+                sns.histplot(
+                    data=uploaded_data,
+                    x="revenue",
+                    kde=True,
+                    ax=ax
+                )
+
+                ax.set_title("Revenue Distribution")
+
+                st.pyplot(fig)
+
+                plt.close(fig)
+
+            with col2:
+
+                st.subheader("Customers vs Revenue")
+
+                fig, ax = plt.subplots(figsize=(7, 4))
+
+                sns.scatterplot(
+                    data=uploaded_data,
+                    x="customers",
+                    y="revenue",
+                    ax=ax
+                )
+
+                ax.set_title("Customers vs Revenue")
+
+                st.pyplot(fig)
+
+                plt.close(fig)
+
+        elif has_revenue:
 
             st.subheader("Revenue Distribution")
 
             fig, ax = plt.subplots(figsize=(7, 4))
 
             sns.histplot(
-                data=active_data,
+                data=uploaded_data,
                 x="revenue",
                 kde=True,
                 ax=ax
@@ -451,39 +490,29 @@ elif page == "Analytics":
 
             plt.close(fig)
 
-        with col2:
-
-            st.subheader("Customers vs Revenue")
-
-            fig, ax = plt.subplots(figsize=(7, 4))
-
-            sns.scatterplot(
-                data=active_data,
-                x="customers",
-                y="revenue",
-                ax=ax
+        else:
+            st.info(
+                "The uploaded dataset has no 'revenue' column, "
+                "so revenue charts are unavailable."
             )
 
-            ax.set_title("Customers vs Revenue")
+        correlation = uploaded_data.corr(numeric_only=True)
+
+        if not correlation.empty:
+            st.subheader("Feature Correlation")
+
+            fig, ax = plt.subplots(figsize=(10, 6))
+
+            sns.heatmap(
+                correlation,
+                annot=True,
+                cmap="Blues",
+                ax=ax
+            )
 
             st.pyplot(fig)
 
             plt.close(fig)
-
-    st.subheader("Feature Correlation")
-
-    fig, ax = plt.subplots(figsize=(10, 6))
-
-    sns.heatmap(
-        active_data.corr(numeric_only=True),
-        annot=True,
-        cmap="Blues",
-        ax=ax
-    )
-
-    st.pyplot(fig)
-
-    plt.close(fig)
 
 
 # --------------------------------
